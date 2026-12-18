@@ -18,6 +18,8 @@ env:
   # release. Bump both repositories together; do not follow rolling.
   VYOS_BUILD_SHA: bf73ac884cee60ae5ac6aade30a2c1cf329037b2
   KERNEL_VERSION: 6.18.68
+  # VyOS internal revision in the kernel release string (6.18.68-1-vyos).
+  KERNEL_REVISION: "1"
 
 jobs:
   build:
@@ -76,20 +78,21 @@ jobs:
           kernel=$KERNEL_VERSION
           # Fail loudly instead of silently following upstream drift.
           test "$(sed -n 's/^kernel_version = "\([^"]*\)"/\1/p' data/defaults.toml)" = "$kernel"
+          test "$(sed -n 's/^kernel_revision = "\([^"]*\)"/\1/p' data/defaults.toml)" = "$KERNEL_REVISION"
           releases=$(mktemp)
           curl -fsSL --retry 3 \
             -H "Authorization: Bearer $GITHUB_TOKEN" \
             -H "Accept: application/vnd.github+json" \
             https://api.github.com/repos/homerouter/vyos-kernel-rolling/releases?per_page=100 \
             > "$releases"
-          release=$(jq -cer --arg prefix "linux-image-${kernel}-vyos_" '
+          release=$(jq -cer --arg prefix "linux-image-${kernel}-${KERNEL_REVISION}-vyos_" '
             [ .[]
               | select(.draft == false)
               | select(any(.assets[];
                   (.name | startswith($prefix)) and (.name | endswith("_amd64.deb"))))
             ][0]
           ' "$releases")
-          for prefix in "linux-image-${kernel}-vyos_" vyos-intel-qat_ vyos-linux-firmware_; do
+          for prefix in "linux-image-${kernel}-${KERNEL_REVISION}-vyos_" vyos-intel-qat_ vyos-linux-firmware_; do
             asset=$(jq -cer --arg prefix "$prefix" '
               [ .assets[]
                 | select((.name | startswith($prefix)) and (.name | endswith("_amd64.deb")))
@@ -147,8 +150,19 @@ jobs:
           check_version libnftables1 1.1.7-1
           check_version nftables 1.1.7-1
           check_version python3-nftables 1.1.7-1
-          check_version "linux-image-${{ steps.packages.outputs.kernel }}-vyos" \
-            "${{ steps.packages.outputs.kernel }}-1"
+          check_version "linux-image-${{ steps.packages.outputs.kernel }}-${{ env.KERNEL_REVISION }}-vyos" \
+            "${{ steps.packages.outputs.kernel }}-${{ env.KERNEL_REVISION }}"
+          # The ISO must contain our Fullcone kernel, not the official
+          # package of the same name/version from the VyOS repository.
+          kernel_deb=$(find vyos-build/packages -maxdepth 1 -type f \
+            -name "linux-image-${{ steps.packages.outputs.kernel }}-${{ env.KERNEL_REVISION }}-vyos_*.deb" -print -quit)
+          test -n "$kernel_deb"
+          mkdir kernel-deb-root
+          dpkg-deb --extract "$kernel_deb" kernel-deb-root
+          unsquashfs -cat "$squashfs" \
+            "boot/vmlinuz-${{ steps.packages.outputs.kernel }}-${{ env.KERNEL_REVISION }}-vyos" > iso-vmlinuz
+          cmp iso-vmlinuz \
+            "kernel-deb-root/boot/vmlinuz-${{ steps.packages.outputs.kernel }}-${{ env.KERNEL_REVISION }}-vyos"
           check_version vyos-intel-qat "${{ steps.packages.outputs.qat_version }}"
           check_version vyos-linux-firmware "${{ steps.packages.outputs.firmware_version }}"
           unsquashfs -ll "$squashfs" > squashfs-files.txt

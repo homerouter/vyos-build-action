@@ -154,7 +154,7 @@ jobs:
             "${{ steps.packages.outputs.kernel }}-${{ env.KERNEL_REVISION }}"
           # The ISO must contain our Fullcone kernel, not the official
           # package of the same name/version from the VyOS repository.
-          kernel_deb=$(find vyos-build/packages -maxdepth 1 -type f \
+          kernel_deb=$(find packages -maxdepth 1 -type f \
             -name "linux-image-${{ steps.packages.outputs.kernel }}-${{ env.KERNEL_REVISION }}-vyos_*.deb" -print -quit)
           test -n "$kernel_deb"
           mkdir kernel-deb-root

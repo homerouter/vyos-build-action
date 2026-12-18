@@ -1,7 +1,9 @@
 # VyOS rolling Fullcone ISO
 
-Builds the current [`vyos/vyos-build@rolling`](https://github.com/vyos/vyos-build/tree/rolling)
-ISO with:
+Builds the pinned [`vyos/vyos-build`](https://github.com/vyos/vyos-build)
+ISO (baseline 2026-12-18: vyos-build `bf73ac884cee60ae5ac6aade30a2c1cf329037b2`, kernel `6.18.68`,
+container digest pinned in the workflow; kept in sync with
+`homerouter/vyos-kernel-rolling`) with:
 
 - the matching kernel, Intel QAT, and firmware release from
   [`homerouter/vyos-kernel-rolling`](https://github.com/homerouter/vyos-kernel-rolling);

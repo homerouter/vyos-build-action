@@ -12,13 +12,19 @@ concurrency:
 
 env:
   BUILD_BY: homerouter@github.com
+  # Pinned baseline (2026-12-18), kept in sync with
+  # homerouter/vyos-kernel-rolling: the ISO must be built from the same
+  # vyos-build commit whose kernel_version has a published Fullcone kernel
+  # release. Bump both repositories together; do not follow rolling.
+  VYOS_BUILD_SHA: bf73ac884cee60ae5ac6aade30a2c1cf329037b2
+  KERNEL_VERSION: 6.18.68
 
 jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     container:
-      image: vyos/vyos-build:rolling
+      image: vyos/vyos-build:rolling@sha256:c8731d9032d1bc686cc3d290c957ccd81a832c804b243240fe14e8f8cd1fe9bf # digest pinned 2026-12-18
       options: --sysctl net.ipv6.conf.lo.disable_ipv6=0 --privileged
     outputs:
       kernel: ${{ steps.packages.outputs.kernel }}
@@ -28,11 +34,11 @@ jobs:
       version: ${{ steps.meta.outputs.version }}
       vyos_sha: ${{ steps.source.outputs.sha }}
     steps:
-      - name: Checkout current VyOS rolling builder
-        uses: actions/checkout@v6
+      - name: Checkout pinned VyOS rolling builder
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           repository: vyos/vyos-build
-          ref: rolling
+          ref: bf73ac884cee60ae5ac6aade30a2c1cf329037b2 # pinned, see env.VYOS_BUILD_SHA
           path: vyos-build
 
       - name: Record VyOS source
@@ -67,8 +73,9 @@ jobs:
           download https://github.com/homerouter/nftables-fullcone/releases/download/1.1.7-1-bookworm.1/python3-nftables_1.1.7-1_amd64.deb \
             2aa0118b680d1ffb34698a0ce632efc6b913c60e12cf66d4dc54d041c095ce3a
 
-          kernel=$(sed -n 's/^kernel_version = "\([^"]*\)"/\1/p' data/defaults.toml)
-          test -n "$kernel"
+          kernel=$KERNEL_VERSION
+          # Fail loudly instead of silently following upstream drift.
+          test "$(sed -n 's/^kernel_version = "\([^"]*\)"/\1/p' data/defaults.toml)" = "$kernel"
           releases=$(mktemp)
           curl -fsSL --retry 3 \
             -H "Authorization: Bearer $GITHUB_TOKEN" \
@@ -148,7 +155,7 @@ jobs:
           grep -Eq '/nft_masq\.ko(\.(xz|zst|gz))?$' squashfs-files.txt
 
       - name: Upload ISO
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: vyos-${{ steps.meta.outputs.version }}
           path: |
@@ -162,7 +169,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Download ISO
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: vyos-${{ needs.build.outputs.version }}
           path: release
